@@ -20,6 +20,10 @@ jobs:
   deploy:
 
     runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write  # required for PyPI trusted publishing and PEP 740 attestations
 
     steps:
     - uses: actions/checkout@v3
@@ -38,7 +42,4 @@ jobs:
     - name: Build package
       run: python -m build -x
     - name: Publish package
-      uses: pypa/gh-action-pypi-publish@unstable/v1
-      with:
-        user: __token__
-        password: ${{ secrets.PYPI_API_TOKEN }}
+      uses: pypa/gh-action-pypi-publish@release/v1
