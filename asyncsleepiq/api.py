@@ -8,7 +8,7 @@ from contextlib import AbstractAsyncContextManager
 import random
 from typing import Any, cast
 
-from aiohttp import ClientResponse, ClientSession, ClientTimeout
+from aiohttp import ClientError, ClientResponse, ClientSession, ClientTimeout
 
 from .consts import API_URL, BAMKEY, LOGIN_KEY, TIMEOUT
 from .exceptions import (
@@ -20,6 +20,7 @@ from .exceptions import (
 
 
 SOURCE_APP = "AsyncSleepIQ API"
+ERROR_BODY_LIMIT = 500
 
 
 def random_user_agent() -> str:
@@ -47,6 +48,15 @@ def _check_retryable_status(resp: ClientResponse) -> None:
         raise SleepIQConnectionException(
             f"Retryable response code: {resp.status}"
         )
+
+
+async def _response_body(resp: ClientResponse) -> str:
+    """Return the start of an error response body for exception messages."""
+    try:
+        body = await resp.text()
+    except (ClientError, UnicodeDecodeError, asyncio.TimeoutError):
+        return "<unreadable response body>"
+    return body[:ERROR_BODY_LIMIT]
 
 
 class SleepIQAPI:
@@ -132,7 +142,7 @@ class SleepIQAPI:
                 raise SleepIQLoginException(
                     "Unexpected response code: {code}\n{body}".format(
                         code=resp.status,
-                        body=resp.text,
+                        body=await _response_body(resp),
                     )
                 )
 
@@ -161,7 +171,7 @@ class SleepIQAPI:
                 raise SleepIQLoginException(
                     "Unexpected response code: {code}\n{body}".format(
                         code=resp.status,
-                        body=resp.text,
+                        body=await _response_body(resp),
                     )
                 )
             json = await resp.json()
@@ -174,7 +184,7 @@ class SleepIQAPI:
                 raise SleepIQLoginException(
                     "Unexpected response code: {code}\n{body}".format(
                         code=resp.status,
-                        body=resp.text,
+                        body=await _response_body(resp),
                     )
                 )
 
@@ -232,7 +242,8 @@ class SleepIQAPI:
                     if retry and resp.status in (401, 404):
                         await self._retry_login(gen_before_request)
                         return await self.__make_request(make_request, url, json, params, False)
-                    raise SleepIQAPIException(resp.status, f"API call error response {resp.status}\n{resp.text}")
+                    body = await _response_body(resp)
+                    raise SleepIQAPIException(resp.status, f"API call error response {resp.status}\n{body}")
                 return await resp.json()
         except asyncio.TimeoutError as ex:
             raise SleepIQTimeoutException("API call timed out") from ex
