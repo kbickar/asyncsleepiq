@@ -8,7 +8,7 @@ from contextlib import AbstractAsyncContextManager
 import random
 from typing import Any, cast
 
-from aiohttp import ClientError, ClientResponse, ClientSession, ClientTimeout
+from aiohttp import ClientResponse, ClientSession, ClientTimeout
 
 from .consts import API_URL, BAMKEY, LOGIN_KEY, TIMEOUT
 from .exceptions import (
@@ -20,7 +20,6 @@ from .exceptions import (
 
 
 SOURCE_APP = "AsyncSleepIQ API"
-ERROR_BODY_LIMIT = 500
 
 
 def random_user_agent() -> str:
@@ -48,19 +47,6 @@ def _check_retryable_status(resp: ClientResponse) -> None:
         raise SleepIQConnectionException(
             f"Retryable response code: {resp.status}"
         )
-
-
-async def _response_body(resp: ClientResponse, secret: str) -> str:
-    """Return the start of an error response body, safe to put in a message."""
-    try:
-        raw = await resp.content.read(ERROR_BODY_LIMIT)
-    except ClientError:
-        return "<unreadable response body>"
-    body = raw.decode(errors="replace")
-    if secret:
-        body = body.replace(secret, "<redacted>")
-    # Keep a reflected body from adding lines or control sequences to logs
-    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in body)
 
 
 class SleepIQAPI:
@@ -231,8 +217,7 @@ class SleepIQAPI:
                     if retry and resp.status in (401, 404):
                         await self._retry_login(gen_before_request)
                         return await self.__make_request(make_request, url, json, params, False)
-                    body = await _response_body(resp, self.key)
-                    raise SleepIQAPIException(resp.status, f"API call error response {resp.status}\n{body}")
+                    raise SleepIQAPIException(resp.status, f"API call error response {resp.status}")
                 return await resp.json()
         except asyncio.TimeoutError as ex:
             raise SleepIQTimeoutException("API call timed out") from ex
