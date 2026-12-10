@@ -129,12 +129,7 @@ class SleepIQAPI:
                 raise SleepIQLoginException("User Agent is blocked. May need to update GenUserAgent data?")
             _check_retryable_status(resp)
             if resp.status not in (200, 201):
-                raise SleepIQLoginException(
-                    "Unexpected response code: {code}\n{body}".format(
-                        code=resp.status,
-                        body=resp.text,
-                    )
-                )
+                raise SleepIQLoginException(f"Unexpected response code: {resp.status}")
 
             json = await resp.json()
             self.key = json["key"]
@@ -158,12 +153,7 @@ class SleepIQAPI:
                 raise SleepIQLoginException("User Agent is blocked. May need to update GenUserAgent data?")
             _check_retryable_status(resp)
             if resp.status not in (200, 201):
-                raise SleepIQLoginException(
-                    "Unexpected response code: {code}\n{body}".format(
-                        code=resp.status,
-                        body=resp.text,
-                    )
-                )
+                raise SleepIQLoginException(f"Unexpected response code: {resp.status}")
             json = await resp.json()
             token = json["data"]["AccessToken"]
             self._headers["Authorization"] = token
@@ -171,12 +161,7 @@ class SleepIQAPI:
         async with self._session.get(API_URL + "/user/jwt", headers=self._headers, timeout=TIMEOUT) as resp:
             _check_retryable_status(resp)
             if resp.status not in (200, 201):
-                raise SleepIQLoginException(
-                    "Unexpected response code: {code}\n{body}".format(
-                        code=resp.status,
-                        body=resp.text,
-                    )
-                )
+                raise SleepIQLoginException(f"Unexpected response code: {resp.status}")
 
     async def put(self, url: str, json: dict[str, Any] = {}, params: dict[str, Any] = {}) -> dict[str, Any]:
         """Make a PUT request to the API."""
@@ -232,7 +217,7 @@ class SleepIQAPI:
                     if retry and resp.status in (401, 404):
                         await self._retry_login(gen_before_request)
                         return await self.__make_request(make_request, url, json, params, False)
-                    raise SleepIQAPIException(resp.status, f"API call error response {resp.status}\n{resp.text}")
+                    raise SleepIQAPIException(resp.status, f"API call error response {resp.status}")
                 return await resp.json()
         except asyncio.TimeoutError as ex:
             raise SleepIQTimeoutException("API call timed out") from ex
