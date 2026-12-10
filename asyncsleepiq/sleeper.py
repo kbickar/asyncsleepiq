@@ -107,6 +107,14 @@ class SleepIQSleeper:
         json = await self.api.get("bed/" + self.bed_id + "/sleepNumberFavorite")
         self.fav_sleep_number = json["sleepNumberFavorite" + self.side_full]
 
+    async def has_favsleepnumber(self) -> bool:
+        """Return whether the bed supports a favorite sleep number.
+
+        Some beds answer 404 on this endpoint. check() reports that without
+        the re-login a 404 triggers on a normal request.
+        """
+        return await self.api.check("bed/" + self.bed_id + "/sleepNumberFavorite")
+
     async def has_responsive_air(self) -> bool:
         """Return whether the bed supports Responsive Air."""
         return await self.api.check("bed/" + self.bed_id + "/responsiveAir")
