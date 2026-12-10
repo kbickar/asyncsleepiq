@@ -50,13 +50,17 @@ def _check_retryable_status(resp: ClientResponse) -> None:
         )
 
 
-async def _response_body(resp: ClientResponse) -> str:
-    """Return the start of an error response body for exception messages."""
+async def _response_body(resp: ClientResponse, secret: str) -> str:
+    """Return the start of an error response body, safe to put in a message."""
     try:
-        body = await resp.text()
-    except (ClientError, UnicodeDecodeError, asyncio.TimeoutError):
+        raw = await resp.content.read(ERROR_BODY_LIMIT)
+    except ClientError:
         return "<unreadable response body>"
-    return body[:ERROR_BODY_LIMIT]
+    body = raw.decode(errors="replace")
+    if secret:
+        body = body.replace(secret, "<redacted>")
+    # Keep a reflected body from adding lines or control sequences to logs
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in body)
 
 
 class SleepIQAPI:
@@ -139,12 +143,7 @@ class SleepIQAPI:
                 raise SleepIQLoginException("User Agent is blocked. May need to update GenUserAgent data?")
             _check_retryable_status(resp)
             if resp.status not in (200, 201):
-                raise SleepIQLoginException(
-                    "Unexpected response code: {code}\n{body}".format(
-                        code=resp.status,
-                        body=await _response_body(resp),
-                    )
-                )
+                raise SleepIQLoginException(f"Unexpected response code: {resp.status}")
 
             json = await resp.json()
             self.key = json["key"]
@@ -168,12 +167,7 @@ class SleepIQAPI:
                 raise SleepIQLoginException("User Agent is blocked. May need to update GenUserAgent data?")
             _check_retryable_status(resp)
             if resp.status not in (200, 201):
-                raise SleepIQLoginException(
-                    "Unexpected response code: {code}\n{body}".format(
-                        code=resp.status,
-                        body=await _response_body(resp),
-                    )
-                )
+                raise SleepIQLoginException(f"Unexpected response code: {resp.status}")
             json = await resp.json()
             token = json["data"]["AccessToken"]
             self._headers["Authorization"] = token
@@ -181,12 +175,7 @@ class SleepIQAPI:
         async with self._session.get(API_URL + "/user/jwt", headers=self._headers, timeout=TIMEOUT) as resp:
             _check_retryable_status(resp)
             if resp.status not in (200, 201):
-                raise SleepIQLoginException(
-                    "Unexpected response code: {code}\n{body}".format(
-                        code=resp.status,
-                        body=await _response_body(resp),
-                    )
-                )
+                raise SleepIQLoginException(f"Unexpected response code: {resp.status}")
 
     async def put(self, url: str, json: dict[str, Any] = {}, params: dict[str, Any] = {}) -> dict[str, Any]:
         """Make a PUT request to the API."""
@@ -242,7 +231,7 @@ class SleepIQAPI:
                     if retry and resp.status in (401, 404):
                         await self._retry_login(gen_before_request)
                         return await self.__make_request(make_request, url, json, params, False)
-                    body = await _response_body(resp)
+                    body = await _response_body(resp, self.key)
                     raise SleepIQAPIException(resp.status, f"API call error response {resp.status}\n{body}")
                 return await resp.json()
         except asyncio.TimeoutError as ex:
